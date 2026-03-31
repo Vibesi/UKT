@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>UK Medical Training Preference Builder</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #ffffff; --bg2: #f7f7f5; --bg3: #f0ede8;
+    --text: #1a1a1a; --text2: #666; --text3: #999;
+    --border: rgba(0,0,0,0.12); --border2: rgba(0,0,0,0.22);
+    --info-bg: #e6f1fb; --info-text: #0c447c; --info-border: rgba(24,95,165,0.35);
+    --radius: 8px; --radius-lg: 12px;
+    --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1e1e1e; --bg2: #2a2a2a; --bg3: #333;
+      --text: #e8e8e8; --text2: #aaa; --text3: #666;
+      --border: rgba(255,255,255,0.12); --border2: rgba(255,255,255,0.22);
+      --info-bg: #0c2d4a; --info-text: #85b7eb; --info-border: rgba(55,138,221,0.4);
+    }
+  }
+  body { font-family: var(--font); background: var(--bg3); color: var(--text); height: 100vh; display: flex; flex-direction: column; }
+  .app { display: flex; flex-direction: column; height: 100vh; background: var(--bg); }
+  .header { padding: 10px 16px; border-bottom: 0.5px solid var(--border); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; background: var(--bg); }
+  .header h1 { font-size: 15px; font-weight: 500; color: var(--text); }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: var(--radius); background: var(--info-bg); color: var(--info-text); }
+  select, input[type=text] { font-size: 12px; padding: 4px 8px; border-radius: var(--radius); border: 0.5px solid var(--border); background: var(--bg); color: var(--text); font-family: var(--font); }
+  select:focus, input:focus { outline: none; border-color: var(--info-border); }
+  button { font-family: var(--font); cursor: pointer; }
+  .main { display: flex; flex: 1; overflow: hidden; }
+  .sidebar { width: 310px; flex-shrink: 0; border-right: 0.5px solid var(--border); display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+  .section { padding: 9px 13px; border-bottom: 0.5px solid var(--border); flex-shrink: 0; }
+  .section-label { font-size: 10px; font-weight: 500; color: var(--text2); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 7px; }
+  .priority-row { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+  .priority-row label { font-size: 12px; color: var(--text); flex: 1; }
+  .priority-row select { font-size: 11px; }
+  .home-row { display: flex; gap: 6px; }
+  .home-row input { flex: 1; }
+  .btn { font-size: 11px; padding: 5px 9px; border-radius: var(--radius); border: 0.5px solid var(--border2); background: var(--bg); color: var(--text); }
+  .btn:hover { background: var(--bg2); }
+  .btn-full { width: 100%; margin-top: 7px; text-align: center; }
+  .btn-primary { background: var(--info-bg); color: var(--info-text); border-color: var(--info-border); font-weight: 500; }
+  .btn-primary:hover { opacity: 0.85; }
+  .filter-row { display: flex; gap: 4px; flex-wrap: wrap; }
+  .filter-btn { font-size: 10px; padding: 3px 8px; border-radius: var(--radius); border: 0.5px solid var(--border); background: var(--bg); color: var(--text2); }
+  .filter-btn.active { background: var(--info-bg); color: var(--info-text); border-color: var(--info-border); }
+  .list-header { display: flex; align-items: center; justify-content: space-between; padding: 7px 13px; border-bottom: 0.5px solid var(--border); flex-shrink: 0; }
+  .list-header span { font-size: 11px; color: var(--text2); }
+  .prog-list { flex: 1; overflow-y: auto; }
+  .prog-item { display: flex; align-items: flex-start; gap: 7px; padding: 8px 13px; border-bottom: 0.5px solid var(--border); cursor: grab; user-select: none; transition: background 0.1s; }
+  .prog-item:hover { background: var(--bg2); }
+  .prog-item.dragging { opacity: 0.4; }
+  .prog-item.drag-over { border-top: 2px solid var(--info-border); }
+  .prog-item.selected { background: var(--info-bg); }
+  .rank-num { font-size: 12px; font-weight: 500; color: var(--text2); min-width: 18px; padding-top: 1px; }
+  .prog-info { flex: 1; min-width: 0; }
+  .prog-name { font-size: 12px; font-weight: 500; color: var(--text); }
+  .prog-meta { font-size: 10px; color: var(--text2); margin-top: 1px; }
+  .prog-tags { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; margin-top: 3px; }
+  .tag { font-size: 9px; padding: 1px 5px; border-radius: 4px; }
+  .tag-urban { background: var(--bg2); color: var(--text2); }
+  .tag-rural { background: #EAF3DE; color: #3B6D11; }
+  .tag-research { background: #EEEDFE; color: #3C3489; }
+  .tag-teaching { background: #E6F1FB; color: #0C447C; }
+  .comp-badge { font-size: 9px; padding: 1px 5px; border-radius: 4px; font-weight: 500; }
+  .comp-1 { background: #EAF3DE; color: #3B6D11; }
+  .comp-2 { background: #FAEEDA; color: #854F0B; }
+  .comp-3 { background: #FCEBEB; color: #A32D2D; }
+  .rep-dots { display: flex; gap: 2px; margin-top: 3px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .dot.on { background: #185FA5; }
+  .dot.off { background: var(--border); }
+  .notes-input { width: 100%; font-size: 10px; padding: 3px 6px; border-radius: 5px; border: 0.5px solid var(--border); background: var(--bg); color: var(--text); resize: none; height: 26px; font-family: var(--font); margin-top: 4px; }
+  .drag-handle { font-size: 13px; color: var(--border2); padding-top: 1px; }
+  .bottom-bar { padding: 8px 13px; border-top: 0.5px solid var(--border); display: flex; gap: 6px; justify-content: flex-end; flex-shrink: 0; }
+  .map-panel { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .map-controls { padding: 8px 11px; border-bottom: 0.5px solid var(--border); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; flex-shrink: 0; background: var(--bg); }
+  .map-controls span { font-size: 11px; color: var(--text2); }
+  .map-tog { font-size: 11px; padding: 3px 9px; border-radius: var(--radius); border: 0.5px solid var(--border); background: var(--bg); color: var(--text2); }
+  .map-tog.active { background: var(--info-bg); color: var(--info-text); border-color: var(--info-border); }
+  #map { flex: 1; min-height: 0; }
+  .map-legend { padding: 7px 11px; border-top: 0.5px solid var(--border); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; flex-shrink: 0; background: var(--bg); }
+  .legend-item { display: flex; align-items: center; gap: 4px; font-size: 10px; color: var(--text2); }
+  .legend-swatch { width: 11px; height: 11px; border-radius: 3px; flex-shrink: 0; }
+  .leaflet-popup-content-wrapper { border-radius: var(--radius-lg) !important; font-family: var(--font) !important; font-size: 12px !important; }
+  .leaflet-tooltip { border-radius: var(--radius) !important; font-family: var(--font) !important; font-size: 12px !important; }
+  @media (max-width: 700px) {
+    .main { flex-direction: column; }
+    .sidebar { width: 100%; height: 50vh; border-right: none; border-bottom: 0.5px solid var(--border); }
+    .map-panel { height: 50vh; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <h1>UK Medical Training Preference Builder</h1>
+    <select id="stageSelect" onchange="renderList()">
+      <option value="F1">Foundation F1</option>
+      <option value="F2">Foundation F2</option>
+      <option value="CT">Core Training</option>
+      <option value="ST">Specialty Training</option>
+    </select>
+    <span class="badge" id="countBadge">26 programmes</span>
+  </div>
+  <div class="main">
+    <div class="sidebar">
+      <div class="section">
+        <div class="section-label">Home postcode</div>
+        <div class="home-row">
+          <input type="text" id="homePostcode" placeholder="e.g. EH1 1YZ" maxlength="8" />
+          <button class="btn" onclick="autoSortByDistance()">Sort by distance</button>
+        </div>
+      </div>
+      <div class="section">
+        <div class="section-label">Priorities (auto-sort)</div>
+        <div class="priority-row"><label>Proximity to home</label><select id="p-proximity"><option value="0">Off</option><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select></div>
+        <div class="priority-row"><label>Hospital reputation</label><select id="p-reputation"><option value="0">Off</option><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select></div>
+        <div class="priority-row"><label>Rural vs urban</label><select id="p-rural"><option value="0">Off</option><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select></div>
+        <div class="priority-row"><label>Research opportunities</label><select id="p-research"><option value="0">Off</option><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select></div>
+        <div class="priority-row"><label>Competitiveness</label>
+          <select id="p-comp"><option value="0">Off</option><option value="prefer-low">Prefer less competitive</option><option value="prefer-high">Prefer more competitive</option></select>
+        </div>
+        <button class="btn btn-full" onclick="applyAutoSort()">Apply auto-sort</button>
+      </div>
+      <div class="section">
+        <div class="section-label">Filter</div>
+        <div class="filter-row">
+          <button class="filter-btn active" onclick="toggleFilter(this,'all')">All</button>
+          <button class="filter-btn" onclick="toggleFilter(this,'urban')">Urban</button>
+          <button class="filter-btn" onclick="toggleFilter(this,'rural')">Rural</button>
+          <button class="filter-btn" onclick="toggleFilter(this,'research')">Research</button>
+          <button class="filter-btn" onclick="toggleFilter(this,'low-comp')">Less competitive</button>
+        </div>
+      </div>
+      <div class="list-header">
+        <span id="listCount">Ranked list</span>
+        <button class="btn" onclick="copyList()">Copy list</button>
+      </div>
+      <div class="prog-list" id="progList"></div>
+      <div class="bottom-bar">
+        <button class="btn" onclick="resetOrder()">Reset</button>
+        <button class="btn btn-primary" onclick="copyList()">Export preferences</button>
+      </div>
+    </div>
+    <div class="map-panel">
+      <div class="map-controls">
+        <span>Colour by:</span>
+        <button class="map-tog active" onclick="setMapMode('deanery',this)">Deanery</button>
+        <button class="map-tog" onclick="setMapMode('competitiveness',this)">Competitiveness</button>
+        <button class="map-tog" onclick="setMapMode('rank',this)">My ranking</button>
+      </div>
+      <div id="map"></div>
+      <div class="map-legend" id="mapLegend"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const DEANERY_STYLES = {
+  'Scotland':         { color:'#534AB7', fill:'#EEEDFE' },
+  'Northern Ireland': { color:'#993556', fill:'#FBEAF0' },
+  'Northern':         { color:'#185FA5', fill:'#E6F1FB' },
+  'Yorkshire':        { color:'#BA7517', fill:'#FAEEDA' },
+  'North West':       { color:'#1D9E75', fill:'#E1F5EE' },
+  'Mersey':           { color:'#0F6E56', fill:'#E1F5EE' },
+  'West Midlands':    { color:'#D85A30', fill:'#FAECE7' },
+  'East Midlands':    { color:'#D4537E', fill:'#FBEAF0' },
+  'East of England':  { color:'#639922', fill:'#EAF3DE' },
+  'Thames Valley':    { color:'#E24B4A', fill:'#FCEBEB' },
+  'London':           { color:'#BA7517', fill:'#FEF7E0' },
+  'Wessex':           { color:'#0F6E56', fill:'#E1F5EE' },
+  'South West':       { color:'#378ADD', fill:'#E6F1FB' },
+  'Wales':            { color:'#7F77DD', fill:'#EEEDFE' },
+};
+const COMP_STYLES = {
+  1: { color:'#3B6D11', fill:'#EAF3DE', label:'Less competitive' },
+  2: { color:'#BA7517', fill:'#FAEEDA', label:'Moderate' },
+  3: { color:'#A32D2D', fill:'#FCEBEB', label:'Highly competitive' },
+};
+const RANK_STYLES = [
+  { color:'#185FA5', fill:'#E6F1FB', label:'Top 25%' },
+  { color:'#0F6E56', fill:'#E1F5EE', label:'25–50%' },
+  { color:'#BA7517', fill:'#FAEEDA', label:'50–75%' },
+  { color:'#888780', fill:'#F1EFE8', label:'Lower 25%' },
+];
+
+const DEANERY_GEOJSON = {type:'FeatureCollection',features:[
+  {type:'Feature',properties:{deanery:'Scotland'},geometry:{type:'Polygon',coordinates:[[[-3.0,55.0],[-2.5,55.1],[-2.0,55.2],[-1.8,55.5],[-2.1,56.0],[-2.5,56.5],[-2.0,57.0],[-1.8,57.5],[-2.5,57.8],[-3.5,58.2],[-5.0,58.7],[-6.0,58.3],[-6.8,57.8],[-6.0,57.0],[-5.5,56.5],[-5.3,56.0],[-5.0,55.8],[-4.5,55.0],[-4.0,54.7],[-3.5,54.6],[-3.0,55.0]]]}},
+  {type:'Feature',properties:{deanery:'Northern Ireland'},geometry:{type:'Polygon',coordinates:[[[-7.5,54.0],[-8.0,54.3],[-8.2,54.7],[-7.8,55.3],[-6.5,55.3],[-5.9,54.8],[-5.7,54.3],[-6.0,54.0],[-7.5,54.0]]]}},
+  {type:'Feature',properties:{deanery:'Northern'},geometry:{type:'Polygon',coordinates:[[[-3.0,54.6],[-2.0,54.5],[-1.5,54.5],[-1.0,54.8],[-0.5,54.6],[-1.5,55.0],[-2.0,55.0],[-2.5,55.1],[-3.0,55.0],[-3.5,54.6],[-3.0,54.6]]]}},
+  {type:'Feature',properties:{deanery:'Yorkshire'},geometry:{type:'Polygon',coordinates:[[[-2.0,53.2],[-2.2,53.8],[-2.0,54.2],[-1.5,54.5],[-1.0,54.5],[-0.5,54.4],[-0.3,53.7],[-1.0,53.2],[-2.0,53.2]]]}},
+  {type:'Feature',properties:{deanery:'North West'},geometry:{type:'Polygon',coordinates:[[[-3.2,53.2],[-3.2,53.5],[-3.0,53.8],[-2.8,53.8],[-2.2,53.8],[-2.0,53.2],[-3.2,53.2]]]}},
+  {type:'Feature',properties:{deanery:'Mersey'},geometry:{type:'Polygon',coordinates:[[[-3.2,53.2],[-3.3,53.5],[-3.0,53.5],[-2.8,53.4],[-2.8,53.2],[-3.2,53.2]]]}},
+  {type:'Feature',properties:{deanery:'Wales'},geometry:{type:'Polygon',coordinates:[[[-2.6,51.3],[-2.6,51.9],[-3.0,52.4],[-3.0,52.9],[-3.2,53.3],[-4.0,53.3],[-4.5,52.8],[-5.0,52.0],[-4.8,51.3],[-3.5,51.3],[-2.6,51.3]]]}},
+  {type:'Feature',properties:{deanery:'West Midlands'},geometry:{type:'Polygon',coordinates:[[[-1.5,51.9],[-1.5,52.7],[-2.5,52.7],[-2.6,51.9],[-1.5,51.9]]]}},
+  {type:'Feature',properties:{deanery:'East Midlands'},geometry:{type:'Polygon',coordinates:[[[-1.5,52.0],[-1.5,52.7],[-1.0,53.2],[-0.5,53.2],[-0.3,52.5],[-0.5,52.0],[-1.5,52.0]]]}},
+  {type:'Feature',properties:{deanery:'East of England'},geometry:{type:'Polygon',coordinates:[[[-0.3,51.5],[-0.5,52.0],[-0.3,52.5],[-0.0,53.0],[0.3,53.0],[1.5,52.8],[1.8,52.0],[1.0,51.5],[0.0,51.5],[-0.3,51.5]]]}},
+  {type:'Feature',properties:{deanery:'Thames Valley'},geometry:{type:'Polygon',coordinates:[[[-1.8,51.2],[-0.8,51.2],[-0.8,51.8],[-1.8,51.8],[-1.8,51.2]]]}},
+  {type:'Feature',properties:{deanery:'London'},geometry:{type:'Polygon',coordinates:[[[-0.5,51.3],[0.3,51.3],[0.3,51.7],[-0.5,51.7],[-0.5,51.3]]]}},
+  {type:'Feature',properties:{deanery:'Wessex'},geometry:{type:'Polygon',coordinates:[[[-1.9,50.6],[-0.3,50.6],[-0.3,51.3],[-0.8,51.2],[-1.8,51.2],[-1.9,50.6]]]}},
+  {type:'Feature',properties:{deanery:'South West'},geometry:{type:'Polygon',coordinates:[[[-5.7,49.9],[-3.0,49.9],[-1.9,50.6],[-1.8,51.2],[-2.6,51.3],[-2.6,51.9],[-3.2,51.9],[-3.5,51.3],[-4.8,51.3],[-5.0,52.0],[-4.5,52.0],[-4.0,51.5],[-5.0,51.0],[-5.7,49.9]]]}}
+]};
+
+const PROGRAMMES = [
+  {id:1,name:"Aberdeen",deanery:"Scotland",lat:57.15,lng:-2.11,reputation:3,research:4,rural:2,competitiveness:1,type:["teaching","research"]},
+  {id:2,name:"Dundee",deanery:"Scotland",lat:56.46,lng:-2.97,reputation:3,research:3,rural:2,competitiveness:1,type:["teaching"]},
+  {id:3,name:"Edinburgh",deanery:"Scotland",lat:55.95,lng:-3.19,reputation:5,research:5,rural:1,competitiveness:3,type:["teaching","research"]},
+  {id:4,name:"Glasgow",deanery:"Scotland",lat:55.86,lng:-4.25,reputation:4,research:4,rural:1,competitiveness:3,type:["teaching","research"]},
+  {id:5,name:"Inverness",deanery:"Scotland",lat:57.48,lng:-4.22,reputation:2,research:2,rural:4,competitiveness:1,type:["rural"]},
+  {id:6,name:"Newcastle",deanery:"Northern",lat:54.98,lng:-1.61,reputation:4,research:4,rural:2,competitiveness:2,type:["teaching","research"]},
+  {id:7,name:"Leeds",deanery:"Yorkshire",lat:53.80,lng:-1.55,reputation:4,research:3,rural:2,competitiveness:2,type:["teaching"]},
+  {id:8,name:"Sheffield",deanery:"Yorkshire",lat:53.38,lng:-1.47,reputation:3,research:3,rural:2,competitiveness:2,type:["teaching"]},
+  {id:9,name:"Manchester",deanery:"North West",lat:53.48,lng:-2.24,reputation:5,research:5,rural:1,competitiveness:3,type:["teaching","research"]},
+  {id:10,name:"Liverpool",deanery:"Mersey",lat:53.41,lng:-2.99,reputation:4,research:4,rural:1,competitiveness:2,type:["teaching","research"]},
+  {id:11,name:"Birmingham",deanery:"West Midlands",lat:52.49,lng:-1.90,reputation:4,research:4,rural:1,competitiveness:2,type:["teaching","research"]},
+  {id:12,name:"Nottingham",deanery:"East Midlands",lat:52.95,lng:-1.15,reputation:3,research:3,rural:2,competitiveness:2,type:["teaching"]},
+  {id:13,name:"Leicester",deanery:"East Midlands",lat:52.64,lng:-1.13,reputation:3,research:3,rural:2,competitiveness:1,type:["teaching"]},
+  {id:14,name:"Cambridge",deanery:"East of England",lat:52.21,lng:0.12,reputation:5,research:5,rural:3,competitiveness:3,type:["teaching","research"]},
+  {id:15,name:"Norwich",deanery:"East of England",lat:52.63,lng:1.30,reputation:2,research:2,rural:3,competitiveness:1,type:["rural"]},
+  {id:16,name:"Oxford",deanery:"Thames Valley",lat:51.75,lng:-1.26,reputation:5,research:5,rural:2,competitiveness:3,type:["teaching","research"]},
+  {id:17,name:"London – Imperial",deanery:"London",lat:51.505,lng:-0.19,reputation:5,research:5,rural:1,competitiveness:3,type:["teaching","research"]},
+  {id:18,name:"London – King's",deanery:"London",lat:51.500,lng:-0.12,reputation:5,research:5,rural:1,competitiveness:3,type:["teaching","research"]},
+  {id:19,name:"London – UCL",deanery:"London",lat:51.525,lng:-0.13,reputation:5,research:5,rural:1,competitiveness:3,type:["teaching","research"]},
+  {id:20,name:"Brighton",deanery:"Wessex",lat:50.83,lng:-0.14,reputation:3,research:2,rural:2,competitiveness:1,type:["teaching"]},
+  {id:21,name:"Southampton",deanery:"Wessex",lat:50.91,lng:-1.40,reputation:4,research:4,rural:2,competitiveness:2,type:["teaching","research"]},
+  {id:22,name:"Bristol",deanery:"South West",lat:51.45,lng:-2.60,reputation:4,research:4,rural:2,competitiveness:2,type:["teaching","research"]},
+  {id:23,name:"Exeter",deanery:"South West",lat:50.72,lng:-3.53,reputation:3,research:2,rural:3,competitiveness:1,type:["teaching","rural"]},
+  {id:24,name:"Truro",deanery:"South West",lat:50.26,lng:-5.05,reputation:2,research:1,rural:5,competitiveness:1,type:["rural"]},
+  {id:25,name:"Cardiff",deanery:"Wales",lat:51.48,lng:-3.18,reputation:4,research:4,rural:2,competitiveness:2,type:["teaching","research"]},
+  {id:26,name:"Belfast",deanery:"Northern Ireland",lat:54.60,lng:-5.93,reputation:3,research:3,rural:2,competitiveness:1,type:["teaching"]}
+];
+
+let programmes = PROGRAMMES.map((p,i)=>({...p,rank:i+1,notes:'',dist:0}));
+let activeFilter='all', dragSrcIdx=null, homeCoords=null, selectedId=null, mapMode='deanery';
+let map, geoLayer, markerGroup, homeMarker;
+
+function getVisible(){
+  if(activeFilter==='all') return programmes;
+  if(activeFilter==='low-comp') return programmes.filter(p=>p.competitiveness===1);
+  return programmes.filter(p=>p.type.includes(activeFilter));
+}
+
+function initMap(){
+  map=L.map('map',{zoomControl:true,scrollWheelZoom:true}).setView([54.5,-3.5],5);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{
+    attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/">CARTO</a>',
+    subdomains:'abcd',maxZoom:14
+  }).addTo(map);
+  markerGroup=L.layerGroup().addTo(map);
+  renderGeoLayer();
+}
+
+function getFeatureStyle(feature){
+  const d=feature.properties.deanery, visible=getVisible();
+  if(mapMode==='deanery'){
+    const s=DEANERY_STYLES[d]||{color:'#888',fill:'#eee'};
+    return{color:s.color,fillColor:s.fill,fillOpacity:0.45,weight:1.5,opacity:0.9};
+  } else if(mapMode==='competitiveness'){
+    const progs=visible.filter(p=>p.deanery===d);
+    if(!progs.length) return{color:'#ccc',fillColor:'#f5f5f5',fillOpacity:0.2,weight:1};
+    const avg=progs.reduce((s,p)=>s+p.competitiveness,0)/progs.length;
+    const c=avg<1.7?COMP_STYLES[1]:avg<2.4?COMP_STYLES[2]:COMP_STYLES[3];
+    return{color:c.color,fillColor:c.fill,fillOpacity:0.5,weight:1.5,opacity:0.9};
+  } else {
+    const progs=visible.filter(p=>p.deanery===d);
+    if(!progs.length) return{color:'#ccc',fillColor:'#f5f5f5',fillOpacity:0.2,weight:1};
+    const total=visible.length||1;
+    const avg=progs.reduce((s,p)=>s+visible.indexOf(p),0)/progs.length;
+    const ratio=avg/total;
+    const s=ratio<0.25?RANK_STYLES[0]:ratio<0.5?RANK_STYLES[1]:ratio<0.75?RANK_STYLES[2]:RANK_STYLES[3];
+    return{color:s.color,fillColor:s.fill,fillOpacity:0.5,weight:1.5,opacity:0.9};
+  }
+}
+
+function renderGeoLayer(){
+  if(geoLayer) geoLayer.remove();
+  geoLayer=L.geoJSON(DEANERY_GEOJSON,{
+    style:getFeatureStyle,
+    onEachFeature:(feature,layer)=>{
+      layer.on('mouseover',function(e){
+        const d=feature.properties.deanery;
+        const progs=getVisible().filter(p=>p.deanery===d);
+        layer.bindPopup(`<b>${d}</b>${progs.length?`<br><span style="color:#666;font-size:11px">${progs.length} programme${progs.length>1?'s':''}</span>`:''}`,{closeButton:false,offset:[0,-5]}).openPopup(e.latlng);
+      });
+      layer.on('mouseout',()=>map.closePopup());
+    }
+  }).addTo(map);
+  renderMarkers();
+  renderLegend();
+}
+
+function renderMarkers(){
+  markerGroup.clearLayers();
+  const visible=getVisible();
+  visible.forEach((p,idx)=>{
+    const isSelected=p.id===selectedId;
+    let dotColor='#185FA5';
+    if(mapMode==='competitiveness') dotColor=COMP_STYLES[p.competitiveness].color;
+    else if(mapMode==='rank'){
+      const r=idx/visible.length;
+      dotColor=r<0.25?'#185FA5':r<0.5?'#0F6E56':r<0.75?'#BA7517':'#888780';
+    }
+    const size=isSelected?26:22;
+    const icon=L.divIcon({
+      className:'',
+      html:`<div style="width:${size}px;height:${size}px;border-radius:50%;background:${dotColor};border:2px solid white;display:flex;align-items:center;justify-content:center;font-size:${isSelected?10:9}px;font-weight:500;color:white;box-shadow:0 1px 4px rgba(0,0,0,0.25);cursor:pointer">${idx+1}</div>`,
+      iconSize:[size,size],iconAnchor:[size/2,size/2]
+    });
+    const marker=L.marker([p.lat,p.lng],{icon});
+    const compLabel=p.competitiveness===1?'Less competitive':p.competitiveness===2?'Moderate':'Highly competitive';
+    const compColor=p.competitiveness===1?'#3B6D11':p.competitiveness===2?'#854F0B':'#A32D2D';
+    const distStr=p.dist>0?`<br><span style="color:#888">Distance: ${Math.round(p.dist)} mi</span>`:'';
+    marker.bindTooltip(`<b>${p.name}</b><br><span style="color:#666">Rank #${idx+1} · ${p.deanery}</span><br><span style="color:${compColor};font-size:11px">${compLabel}</span><br><span style="color:#888;font-size:11px">Reputation: ${'★'.repeat(p.reputation)+'☆'.repeat(5-p.reputation)}</span><br><span style="color:#888;font-size:11px">Research: ${'★'.repeat(p.research)+'☆'.repeat(5-p.research)}</span>${distStr}`,{direction:'top',offset:[0,-8]});
+    marker.on('click',()=>selectProg(p.id));
+    markerGroup.addLayer(marker);
+  });
+  if(homeCoords){
+    const homeIcon=L.divIcon({className:'',html:`<div style="font-size:22px;line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.3))">⌂</div>`,iconSize:[24,24],iconAnchor:[12,20]});
+    if(homeMarker) homeMarker.remove();
+    homeMarker=L.marker([homeCoords.lat,homeCoords.lng],{icon:homeIcon}).addTo(map);
+    homeMarker.bindTooltip('Your home location');
+  }
+}
+
+function renderLegend(){
+  const leg=document.getElementById('mapLegend');
+  leg.innerHTML='';
+  const visible=getVisible();
+  if(mapMode==='deanery'){
+    const seen=new Set();
+    visible.forEach(p=>{
+      if(seen.has(p.deanery)) return; seen.add(p.deanery);
+      const s=DEANERY_STYLES[p.deanery]; if(!s) return;
+      const item=document.createElement('div'); item.className='legend-item';
+      item.innerHTML=`<div class="legend-swatch" style="background:${s.fill};border:1.5px solid ${s.color}"></div>${p.deanery}`;
+      leg.appendChild(item);
+    });
+  } else if(mapMode==='competitiveness'){
+    [1,2,3].forEach(c=>{
+      const item=document.createElement('div'); item.className='legend-item';
+      item.innerHTML=`<div class="legend-swatch" style="background:${COMP_STYLES[c].fill};border:1.5px solid ${COMP_STYLES[c].color}"></div>${COMP_STYLES[c].label}`;
+      leg.appendChild(item);
+    });
+  } else {
+    RANK_STYLES.forEach(s=>{
+      const item=document.createElement('div'); item.className='legend-item';
+      item.innerHTML=`<div class="legend-swatch" style="background:${s.fill};border:1.5px solid ${s.color}"></div>${s.label}`;
+      leg.appendChild(item);
+    });
+  }
+}
+
+function setMapMode(mode,btn){
+  mapMode=mode;
+  document.querySelectorAll('.map-tog').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderGeoLayer();
+}
+
+function renderList(){
+  const visible=getVisible();
+  document.getElementById('countBadge').textContent=visible.length+' programmes';
+  document.getElementById('listCount').textContent='Ranked: '+visible.length;
+  const list=document.getElementById('progList');
+  list.innerHTML='';
+  visible.forEach((p,idx)=>{
+    const compLabel=p.competitiveness===1?'Less competitive':p.competitiveness===2?'Moderate':'Highly competitive';
+    const div=document.createElement('div');
+    div.className='prog-item'+(p.id===selectedId?' selected':'');
+    div.draggable=true; div.dataset.id=p.id; div.dataset.idx=idx;
+    const tags=p.type.map(t=>`<span class="tag tag-${t}">${t}</span>`).join('');
+    const dots=[1,2,3,4,5].map(i=>`<div class="dot ${i<=p.reputation?'on':'off'}"></div>`).join('');
+    const distStr=p.dist>0?` · ${Math.round(p.dist)} mi`:'';
+    div.innerHTML=`
+      <div class="rank-num">${idx+1}</div>
+      <div class="prog-info">
+        <div class="prog-name">${p.name}</div>
+        <div class="prog-meta">${p.deanery}${distStr}</div>
+        <div class="prog-tags">${tags}<span class="comp-badge comp-${p.competitiveness}">${compLabel}</span></div>
+        <div class="rep-dots">${dots}</div>
+        <input class="notes-input" placeholder="Notes..." value="${p.notes}" onchange="updateNote(${p.id},this.value)" onclick="event.stopPropagation()" />
+      </div>
+      <div class="drag-handle">⠿</div>`;
+    div.addEventListener('dragstart',onDragStart);
+    div.addEventListener('dragover',onDragOver);
+    div.addEventListener('drop',onDrop);
+    div.addEventListener('dragend',onDragEnd);
+    div.addEventListener('click',()=>selectProg(p.id));
+    list.appendChild(div);
+  });
+  if(map) renderGeoLayer();
+}
+
+function updateNote(id,val){const p=programmes.find(x=>x.id===id);if(p)p.notes=val;}
+function selectProg(id){selectedId=selectedId===id?null:id;renderList();}
+function onDragStart(e){dragSrcIdx=+e.currentTarget.dataset.idx;e.currentTarget.classList.add('dragging');e.dataTransfer.effectAllowed='move';}
+function onDragOver(e){e.preventDefault();document.querySelectorAll('.prog-item').forEach(el=>el.classList.remove('drag-over'));e.currentTarget.classList.add('drag-over');}
+function onDrop(e){
+  e.preventDefault();
+  const ti=+e.currentTarget.dataset.idx;
+  if(dragSrcIdx===null||dragSrcIdx===ti) return;
+  const vis=getVisible();
+  const sp=vis[dragSrcIdx],tp=vis[ti];
+  const si=programmes.indexOf(sp),tii=programmes.indexOf(tp);
+  programmes.splice(si,1);programmes.splice(tii,0,sp);
+  renderList();
+}
+function onDragEnd(e){e.currentTarget.classList.remove('dragging');document.querySelectorAll('.prog-item').forEach(el=>el.classList.remove('drag-over'));}
+function toggleFilter(btn,type){document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));btn.classList.add('active');activeFilter=type;renderList();}
+function resetOrder(){programmes.sort((a,b)=>a.id-b.id);renderList();}
+
+function applyAutoSort(){
+  const rep=+document.getElementById('p-reputation').value;
+  const res=+document.getElementById('p-research').value;
+  const rur=+document.getElementById('p-rural').value;
+  const prox=+document.getElementById('p-proximity').value;
+  const compPref=document.getElementById('p-comp').value;
+  const maxDist=Math.max(...programmes.map(p=>p.dist))||1;
+  programmes.sort((a,b)=>{
+    let sa=0,sb=0;
+    if(rep){sa+=(a.reputation/5)*rep;sb+=(b.reputation/5)*rep;}
+    if(res){sa+=(a.research/5)*res;sb+=(b.research/5)*res;}
+    if(rur){sa+=((6-a.rural)/5)*rur;sb+=((6-b.rural)/5)*rur;}
+    if(prox&&homeCoords){sa+=(1-a.dist/maxDist)*prox;sb+=(1-b.dist/maxDist)*prox;}
+    if(compPref==='prefer-low'){sa+=((4-a.competitiveness)/3)*2;sb+=((4-b.competitiveness)/3)*2;}
+    if(compPref==='prefer-high'){sa+=(a.competitiveness/3)*2;sb+=(b.competitiveness/3)*2;}
+    return sb-sa;
+  });
+  renderList();
+}
+
+function haversine(lat1,lon1,lat2,lon2){
+  const R=3958.8,dLat=(lat2-lat1)*Math.PI/180,dLon=(lon2-lon1)*Math.PI/180;
+  const a=Math.sin(dLat/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+
+function postcodeToLatLng(postcode){
+  const pc=postcode.toUpperCase().replace(/\s/g,'');
+  const approx={'EH':{lat:55.95,lng:-3.19},'G':{lat:55.86,lng:-4.25},'AB':{lat:57.15,lng:-2.11},'DD':{lat:56.46,lng:-2.97},'IV':{lat:57.48,lng:-4.22},'NE':{lat:54.98,lng:-1.61},'LS':{lat:53.80,lng:-1.55},'S':{lat:53.38,lng:-1.47},'M':{lat:53.48,lng:-2.24},'L':{lat:53.41,lng:-2.99},'B':{lat:52.49,lng:-1.90},'NG':{lat:52.95,lng:-1.15},'LE':{lat:52.64,lng:-1.13},'CB':{lat:52.21,lng:0.12},'NR':{lat:52.63,lng:1.30},'OX':{lat:51.75,lng:-1.26},'SW':{lat:51.49,lng:-0.18},'SE':{lat:51.50,lng:-0.09},'EC':{lat:51.52,lng:-0.09},'WC':{lat:51.52,lng:-0.12},'W':{lat:51.51,lng:-0.20},'N':{lat:51.55,lng:-0.10},'E':{lat:51.53,lng:-0.04},'BN':{lat:50.83,lng:-0.14},'SO':{lat:50.91,lng:-1.40},'BS':{lat:51.45,lng:-2.60},'EX':{lat:50.72,lng:-3.53},'TR':{lat:50.26,lng:-5.05},'CF':{lat:51.48,lng:-3.18},'BT':{lat:54.60,lng:-5.93},'TD':{lat:55.60,lng:-2.42}};
+  for(const k of Object.keys(approx).sort((a,b)=>b.length-a.length)) if(pc.startsWith(k)) return approx[k];
+  return null;
+}
+
+function autoSortByDistance(){
+  const pc=document.getElementById('homePostcode').value;
+  if(!pc){alert('Please enter a postcode.');return;}
+  const coords=postcodeToLatLng(pc);
+  if(!coords){alert('Postcode not recognised. Try EH1, M1, SW1, etc.');return;}
+  homeCoords=coords;
+  programmes.forEach(p=>{p.dist=haversine(coords.lat,coords.lng,p.lat,p.lng);});
+  document.getElementById('p-proximity').value='3';
+  applyAutoSort();
+}
+
+function copyList(){
+  const visible=getVisible();
+  const text=visible.map((p,i)=>`${i+1}. ${p.name} (${p.deanery})${p.notes?' - '+p.notes:''}`).join('\n');
+  navigator.clipboard.writeText(text).then(()=>{
+    const btn=event.target;const orig=btn.textContent;
+    btn.textContent='Copied!';setTimeout(()=>btn.textContent=orig,1500);
+  }).catch(()=>alert(text));
+}
+
+window.addEventListener('load',()=>{ setTimeout(()=>{initMap();renderList();},100); });
+</script>
+</body>
+</html>
